@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Админка</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: sans-serif; max-width: 500px; margin: 40px auto; padding: 0 20px; }
+    input, textarea, button { width: 100%; margin-bottom: 10px; padding: 10px; box-sizing: border-box; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <h1>Админка</h1>
+
+  <div id="login-box">
+    <input id="email" type="email" placeholder="Email админа">
+    <input id="password" type="password" placeholder="Пароль">
+    <button onclick="login()">Войти</button>
+  </div>
+
+  <div id="admin-box" class="hidden">
+    <input id="title" placeholder="Заголовок записи">
+    <textarea id="content" rows="4" placeholder="Текст записи"></textarea>
+    <button onclick="addPost()">Опубликовать</button>
+    <button onclick="logout()">Выйти</button>
+  </div>
+
+  <p id="status"></p>
+
+  <script>
+    const SUPABASE_URL = 'https://ldkcebgsioxkxfroyfmw.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_8GWsTXUeUdaRyZH4hPe8tQ_cnUT053f';
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    async function checkUser() {
+      const { data: { session } } = await db.auth.getSession();
+      document.getElementById('login-box').classList.toggle('hidden', !!session);
+      document.getElementById('admin-box').classList.toggle('hidden', !session);
+    }
+
+    async function login() {
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      const { error } = await db.auth.signInWithPassword({ email, password });
+      document.getElementById('status').textContent = error ? 'Ошибка: ' + error.message : 'Вход выполнен!';
+      checkUser();
+    }
+
+    async function addPost() {
+      const title = document.getElementById('title').value;
+      const content = document.getElementById('content').value;
+      const { error } = await db.from('posts').insert([{ title, content }]);
+      if (error) {
+        document.getElementById('status').textContent = 'Ошибка: ' + error.message;
+      } else {
+        document.getElementById('status').textContent = 'Опубликовано!';
+        document.getElementById('title').value = '';
+        document.getElementById('content').value = '';
+      }
+    }
+
+    async function logout() {
+      await db.auth.signOut();
+      document.getElementById('status').textContent = 'Вы вышли.';
+      checkUser();
+    }
+
+    checkUser();
+  </script>
+</body>
+</html>
