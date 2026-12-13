@@ -7,24 +7,29 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; }
-    body { font-family: sans-serif; background: #121212; color: #f1f1f1; max-width: 600px; margin: 0 auto; padding: 20px; }
+    body { font-family: sans-serif; background: #121212; color: #f1f1f1; max-width: 640px; margin: 0 auto; padding: 16px; }
     h1, h2 { margin-top: 0; }
-    input, select, button { width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 8px; border: 1px solid #333; font-size: 16px; }
+    input, select, button { width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 8px; border: 1px solid #333; font-size: 15px; }
     input, select { background: #1e1e1e; color: #fff; }
     button { background: #2ea043; color: #fff; border: none; font-weight: bold; cursor: pointer; }
     button.secondary { background: #30363d; }
-    button.danger { background: #da3633; width: auto; padding: 8px 12px; font-size: 14px; margin: 0; }
-    button.copy { background: #1f6feb; width: auto; padding: 8px 12px; font-size: 14px; margin: 0; }
-    .row { display: flex; gap: 8px; }
+    button.btn-sm { width: auto; padding: 8px 12px; font-size: 13px; margin: 0; }
+    button.copy { background: #1f6feb; }
+    button.warn { background: #9e6a03; }
+    button.danger { background: #da3633; }
+    button.ok { background: #238636; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
     .card { background: #1e1e1e; border: 1px solid #333; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
-    .key-text { font-family: monospace; font-size: 18px; font-weight: bold; word-break: break-all; margin-bottom: 6px; }
-    .meta { font-size: 13px; color: #aaa; margin-bottom: 10px; }
-    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: bold; margin-bottom: 6px; }
+    .key-text { font-family: monospace; font-size: 17px; font-weight: bold; word-break: break-all; margin: 6px 0; }
+    .meta { font-size: 13px; color: #aaa; margin-bottom: 6px; line-height: 1.5; }
+    .device-box { background: #141414; border: 1px solid #2b2b2b; border-radius: 6px; padding: 8px 10px; font-size: 12px; color: #ccc; margin-bottom: 10px; word-break: break-all; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: bold; }
     .b-wait { background: #30363d; color: #ddd; }
     .b-ok { background: #1b4721; color: #56d364; }
     .b-exp { background: #4c1d1d; color: #ff7b72; }
+    .b-ban { background: #5a1e1e; color: #ffa198; }
     .hidden { display: none; }
-    #status { min-height: 20px; color: #58a6ff; font-size: 14px; }
+    #status { min-height: 20px; color: #58a6ff; font-size: 14px; margin: 6px 0 12px; }
   </style>
 </head>
 <body>
@@ -39,9 +44,9 @@
   <div id="admin-box" class="hidden">
     <div class="card">
       <h2>Создать ключ</h2>
-      <div class="row">
+      <div class="row" style="flex-wrap: nowrap;">
         <input id="key-input" placeholder="Введи ключ или нажми 🎲">
-        <button class="secondary" style="width: 60px;" onclick="generateRandomKey()">🎲</button>
+        <button class="secondary" style="width: 58px; flex-shrink: 0;" onclick="generateRandomKey()">🎲</button>
       </div>
       <select id="duration">
         <option value="7">7 дней</option>
@@ -52,12 +57,12 @@
       <button onclick="createKey()">Создать ключ</button>
     </div>
 
-    <div class="row" style="margin-bottom: 10px;">
+    <div class="row" style="margin-bottom: 8px; flex-wrap: nowrap;">
       <button class="secondary" onclick="loadKeys()">Обновить список</button>
       <button class="secondary" onclick="logout()">Выйти</button>
     </div>
 
-    <p id="status"></p>
+    <div id="status"></div>
     <div id="keys-list">Загрузка...</div>
   </div>
 
@@ -68,6 +73,18 @@
 
     function setStatus(text) {
       document.getElementById('status').textContent = text;
+    }
+
+    function formatRemaining(expiresIso) {
+      const diffMs = new Date(expiresIso).getTime() - Date.now();
+      if (diffMs <= 0) return 'Истёк';
+      const totalMins = Math.floor(diffMs / 60000);
+      const days = Math.floor(totalMins / 1440);
+      const hours = Math.floor((totalMins % 1440) / 60);
+      const mins = totalMins % 60;
+      if (days > 0) return `Осталось: ${days} дн. ${hours} ч.`;
+      if (hours > 0) return `Осталось: ${hours} ч. ${mins} мин.`;
+      return `Осталось: ${mins} мин.`;
     }
 
     function generateRandomKey() {
@@ -111,11 +128,33 @@
       }
     }
 
+    async function toggleActive(id, currentActive) {
+      const { error } = await db.from('license_keys').update({ is_active: !currentActive }).eq('id', id);
+      if (error) setStatus('Ошибка: ' + error.message);
+      else {
+        setStatus(currentActive ? 'Доступ по ключу ограничен.' : 'Доступ по ключу восстановлен.');
+        loadKeys();
+      }
+    }
+
+    async function resetHwid(id) {
+      if (!confirm('Сбросить привязку к устройству (HWID)?')) return;
+      const { error } = await db.from('license_keys').update({ hwid: null, device_info: null }).eq('id', id);
+      if (error) setStatus('Ошибка: ' + error.message);
+      else {
+        setStatus('HWID сброшен.');
+        loadKeys();
+      }
+    }
+
     async function deleteKey(id) {
-      if (!confirm('Удалить этот ключ?')) return;
+      if (!confirm('Удалить этот ключ навсегда?')) return;
       const { error } = await db.from('license_keys').delete().eq('id', id);
       if (error) setStatus('Ошибка: ' + error.message);
-      else loadKeys();
+      else {
+        setStatus('Ключ удалён.');
+        loadKeys();
+      }
     }
 
     async function loadKeys() {
@@ -125,7 +164,7 @@
       if (!data.length) { box.textContent = 'Ключей пока нет.'; return; }
 
       box.textContent = '';
-      const now = new Date();
+      const now = Date.now();
 
       data.forEach(item => {
         const card = document.createElement('div');
@@ -133,15 +172,18 @@
 
         const badge = document.createElement('span');
         badge.className = 'badge ';
-        if (!item.activated_at) {
+        if (!item.is_active) {
+          badge.className += 'b-ban';
+          badge.textContent = 'Доступ ограничен';
+        } else if (!item.activated_at) {
           badge.className += 'b-wait';
           badge.textContent = `Не активирован (${item.duration_days} дн.)`;
-        } else if (new Date(item.expires_at) < now) {
+        } else if (new Date(item.expires_at).getTime() < now) {
           badge.className += 'b-exp';
           badge.textContent = 'Истёк';
         } else {
           badge.className += 'b-ok';
-          badge.textContent = 'Активен до ' + new Date(item.expires_at).toLocaleDateString('ru-RU');
+          badge.textContent = formatRemaining(item.expires_at);
         }
 
         const keyEl = document.createElement('div');
@@ -150,26 +192,50 @@
 
         const meta = document.createElement('div');
         meta.className = 'meta';
-        meta.textContent = `Срок: ${item.duration_days} дн. • Создан: ${new Date(item.created_at).toLocaleDateString('ru-RU')}`;
+        let metaText = `Тариф: ${item.duration_days} дн. • Создан: ${new Date(item.created_at).toLocaleDateString('ru-RU')}`;
+        if (item.expires_at) {
+          metaText += `\nИстекает: ${new Date(item.expires_at).toLocaleString('ru-RU')}`;
+        }
+        meta.style.whiteSpace = 'pre-line';
+        meta.textContent = metaText;
+
+        const devBox = document.createElement('div');
+        devBox.className = 'device-box';
+        if (item.hwid) {
+          const lastUsed = item.last_used_at ? new Date(item.last_used_at).toLocaleString('ru-RU') : '—';
+          devBox.textContent = `Устройство: ${item.device_info || 'Неизвестно'} | HWID: ${item.hwid} | Последний вход: ${lastUsed}`;
+        } else {
+          devBox.textContent = 'Устройство: ещё не привязано';
+        }
 
         const actions = document.createElement('div');
         actions.className = 'row';
 
         const copyBtn = document.createElement('button');
-        copyBtn.className = 'copy';
+        copyBtn.className = 'btn-sm copy';
         copyBtn.textContent = 'Копировать';
         copyBtn.onclick = () => {
           navigator.clipboard.writeText(item.key_value);
           setStatus('Скопировано: ' + item.key_value);
         };
 
+        const toggleBtn = document.createElement('button');
+        toggleBtn.className = item.is_active ? 'btn-sm warn' : 'btn-sm ok';
+        toggleBtn.textContent = item.is_active ? 'Ограничить' : 'Разблокировать';
+        toggleBtn.onclick = () => toggleActive(item.id, item.is_active);
+
+        const resetBtn = document.createElement('button');
+        resetBtn.className = 'btn-sm secondary';
+        resetBtn.textContent = 'Сброс HWID';
+        resetBtn.onclick = () => resetHwid(item.id);
+
         const delBtn = document.createElement('button');
-        delBtn.className = 'danger';
+        delBtn.className = 'btn-sm danger';
         delBtn.textContent = 'Удалить';
         delBtn.onclick = () => deleteKey(item.id);
 
-        actions.append(copyBtn, delBtn);
-        card.append(badge, keyEl, meta, actions);
+        actions.append(copyBtn, toggleBtn, resetBtn, delBtn);
+        card.append(badge, keyEl, meta, devBox, actions);
         box.appendChild(card);
       });
     }
