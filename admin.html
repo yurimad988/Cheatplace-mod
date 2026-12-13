@@ -2,68 +2,176 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <title>Админка</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Админка ключей</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    body { font-family: sans-serif; max-width: 500px; margin: 40px auto; padding: 0 20px; }
-    input, textarea, button { width: 100%; margin-bottom: 10px; padding: 10px; box-sizing: border-box; }
+    * { box-sizing: border-box; }
+    body { font-family: sans-serif; background: #121212; color: #f1f1f1; max-width: 600px; margin: 0 auto; padding: 20px; }
+    h1, h2 { margin-top: 0; }
+    input, select, button { width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 8px; border: 1px solid #333; font-size: 16px; }
+    input, select { background: #1e1e1e; color: #fff; }
+    button { background: #2ea043; color: #fff; border: none; font-weight: bold; cursor: pointer; }
+    button.secondary { background: #30363d; }
+    button.danger { background: #da3633; width: auto; padding: 8px 12px; font-size: 14px; margin: 0; }
+    button.copy { background: #1f6feb; width: auto; padding: 8px 12px; font-size: 14px; margin: 0; }
+    .row { display: flex; gap: 8px; }
+    .card { background: #1e1e1e; border: 1px solid #333; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+    .key-text { font-family: monospace; font-size: 18px; font-weight: bold; word-break: break-all; margin-bottom: 6px; }
+    .meta { font-size: 13px; color: #aaa; margin-bottom: 10px; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: bold; margin-bottom: 6px; }
+    .b-wait { background: #30363d; color: #ddd; }
+    .b-ok { background: #1b4721; color: #56d364; }
+    .b-exp { background: #4c1d1d; color: #ff7b72; }
     .hidden { display: none; }
+    #status { min-height: 20px; color: #58a6ff; font-size: 14px; }
   </style>
 </head>
 <body>
-  <h1>Админка</h1>
+  <h1>Админка ключей</h1>
 
-  <div id="login-box">
+  <div id="login-box" class="card">
     <input id="email" type="email" placeholder="Email админа">
     <input id="password" type="password" placeholder="Пароль">
     <button onclick="login()">Войти</button>
   </div>
 
   <div id="admin-box" class="hidden">
-    <input id="title" placeholder="Заголовок записи">
-    <textarea id="content" rows="4" placeholder="Текст записи"></textarea>
-    <button onclick="addPost()">Опубликовать</button>
-    <button onclick="logout()">Выйти</button>
-  </div>
+    <div class="card">
+      <h2>Создать ключ</h2>
+      <div class="row">
+        <input id="key-input" placeholder="Введи ключ или нажми 🎲">
+        <button class="secondary" style="width: 60px;" onclick="generateRandomKey()">🎲</button>
+      </div>
+      <select id="duration">
+        <option value="7">7 дней</option>
+        <option value="30">1 месяц (30 дней)</option>
+        <option value="90">3 месяца (90 дней)</option>
+        <option value="180">6 месяцев (180 дней)</option>
+      </select>
+      <button onclick="createKey()">Создать ключ</button>
+    </div>
 
-  <p id="status"></p>
+    <div class="row" style="margin-bottom: 10px;">
+      <button class="secondary" onclick="loadKeys()">Обновить список</button>
+      <button class="secondary" onclick="logout()">Выйти</button>
+    </div>
+
+    <p id="status"></p>
+    <div id="keys-list">Загрузка...</div>
+  </div>
 
   <script>
     const SUPABASE_URL = 'https://ldkcebgsioxkxfroyfmw.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_8GWsTXUeUdaRyZH4hPe8tQ_cnUT053f';
     const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+    function setStatus(text) {
+      document.getElementById('status').textContent = text;
+    }
+
+    function generateRandomKey() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const part = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+      document.getElementById('key-input').value = `KEY-${part()}-${part()}-${part()}`;
+    }
+
     async function checkUser() {
       const { data: { session } } = await db.auth.getSession();
       document.getElementById('login-box').classList.toggle('hidden', !!session);
       document.getElementById('admin-box').classList.toggle('hidden', !session);
+      if (session) loadKeys();
     }
 
     async function login() {
-      const email = document.getElementById('email').value;
+      const email = document.getElementById('email').value.trim();
       const password = document.getElementById('password').value;
       const { error } = await db.auth.signInWithPassword({ email, password });
-      document.getElementById('status').textContent = error ? 'Ошибка: ' + error.message : 'Вход выполнен!';
+      setStatus(error ? 'Ошибка входа: ' + error.message : '');
       checkUser();
-    }
-
-    async function addPost() {
-      const title = document.getElementById('title').value;
-      const content = document.getElementById('content').value;
-      const { error } = await db.from('posts').insert([{ title, content }]);
-      if (error) {
-        document.getElementById('status').textContent = 'Ошибка: ' + error.message;
-      } else {
-        document.getElementById('status').textContent = 'Опубликовано!';
-        document.getElementById('title').value = '';
-        document.getElementById('content').value = '';
-      }
     }
 
     async function logout() {
       await db.auth.signOut();
-      document.getElementById('status').textContent = 'Вы вышли.';
       checkUser();
+    }
+
+    async function createKey() {
+      const keyVal = document.getElementById('key-input').value.trim();
+      const days = parseInt(document.getElementById('duration').value, 10);
+      if (!keyVal) { setStatus('Введи или сгенерируй ключ!'); return; }
+
+      const { error } = await db.from('license_keys').insert([{ key_value: keyVal, duration_days: days }]);
+      if (error) {
+        setStatus('Ошибка: ' + error.message);
+      } else {
+        setStatus('Ключ создан: ' + keyVal);
+        document.getElementById('key-input').value = '';
+        loadKeys();
+      }
+    }
+
+    async function deleteKey(id) {
+      if (!confirm('Удалить этот ключ?')) return;
+      const { error } = await db.from('license_keys').delete().eq('id', id);
+      if (error) setStatus('Ошибка: ' + error.message);
+      else loadKeys();
+    }
+
+    async function loadKeys() {
+      const { data, error } = await db.from('license_keys').select('*').order('created_at', { ascending: false });
+      const box = document.getElementById('keys-list');
+      if (error) { box.textContent = 'Ошибка: ' + error.message; return; }
+      if (!data.length) { box.textContent = 'Ключей пока нет.'; return; }
+
+      box.textContent = '';
+      const now = new Date();
+
+      data.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'card';
+
+        const badge = document.createElement('span');
+        badge.className = 'badge ';
+        if (!item.activated_at) {
+          badge.className += 'b-wait';
+          badge.textContent = `Не активирован (${item.duration_days} дн.)`;
+        } else if (new Date(item.expires_at) < now) {
+          badge.className += 'b-exp';
+          badge.textContent = 'Истёк';
+        } else {
+          badge.className += 'b-ok';
+          badge.textContent = 'Активен до ' + new Date(item.expires_at).toLocaleDateString('ru-RU');
+        }
+
+        const keyEl = document.createElement('div');
+        keyEl.className = 'key-text';
+        keyEl.textContent = item.key_value;
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.textContent = `Срок: ${item.duration_days} дн. • Создан: ${new Date(item.created_at).toLocaleDateString('ru-RU')}`;
+
+        const actions = document.createElement('div');
+        actions.className = 'row';
+
+        const copyBtn = document.createElement('button');
+        copyBtn.className = 'copy';
+        copyBtn.textContent = 'Копировать';
+        copyBtn.onclick = () => {
+          navigator.clipboard.writeText(item.key_value);
+          setStatus('Скопировано: ' + item.key_value);
+        };
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'danger';
+        delBtn.textContent = 'Удалить';
+        delBtn.onclick = () => deleteKey(item.id);
+
+        actions.append(copyBtn, delBtn);
+        card.append(badge, keyEl, meta, actions);
+        box.appendChild(card);
+      });
     }
 
     checkUser();
